@@ -5,6 +5,7 @@
  */
 #include "w64.h"
 #include <pthread.h>
+#include <string.h>
 
 const char *w64_current_hostfn(void);
 
@@ -24,7 +25,11 @@ static void log_once(void)
 static void aaw_zero(CPU *c) { log_once(); RET(0); }
 static void aaw_efail(CPU *c) { log_once(); RET(0x80004005u); }  /* E_FAIL */
 
+/* vcruntime140 internal: __vcrt_InitializeCriticalSectionEx(CRITICAL_SECTION*, spin, flags) -> TRUE */
+static void aaw_vcrt_initcs(CPU *c) { if (A(0)) memset(AP(0), 0, 40); RET(1); }
+
 static const w64_export_t aaw_stubs[] = {
+    { "VCRUNTIME140.dll", "__vcrt_InitializeCriticalSectionEx", aaw_vcrt_initcs },
     { "kernel32.dll", "ReOpenFile", aaw_zero },
     { "kernel32.dll", "GetDateFormatEx", aaw_zero },
     { "kernel32.dll", "GetTimeFormatEx", aaw_zero },

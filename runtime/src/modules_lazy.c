@@ -23,6 +23,8 @@ const w64_modspec_t w64_modspecs[] = {
     { "VICODynamics_Release", "Engine/Plugins/VICODynamicsPlugin/Source/VICODynamicsPlugin/VICODynamics/Lib/Win64/Release/VICODynamics_Release.dll", 0x195000000ull, NULL, &k_zero_disp, NULL, 0 },
     { "tbb12", "AAWX/Binaries/Win64/tbb12.dll", 0x197000000ull, NULL, &k_zero_disp, NULL, 0 },
     { "OpenImageDenoise", "AAWX/Binaries/Win64/OpenImageDenoise.dll", 0x199000000ull, NULL, &k_zero_disp, NULL, 0 },
+    { "APEX_Legacy_x64", "Engine/Binaries/ThirdParty/PhysX3/Win64/VS2015/APEX_Legacy_x64.dll", 0x19e000000ull, NULL, &k_zero_disp, NULL, 0 },
+    { "APEX_Clothing_x64", "Engine/Binaries/ThirdParty/PhysX3/Win64/VS2015/APEX_Clothing_x64.dll", 0x1a2000000ull, NULL, &k_zero_disp, NULL, 0 },
 };
 
 const int w64_nmodspecs = (int)(sizeof(w64_modspecs) / sizeof(w64_modspecs[0]));
