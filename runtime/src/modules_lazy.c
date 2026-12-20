@@ -25,6 +25,7 @@ const w64_modspec_t w64_modspecs[] = {
     { "OpenImageDenoise", "AAWX/Binaries/Win64/OpenImageDenoise.dll", 0x199000000ull, NULL, &k_zero_disp, NULL, 0 },
     { "APEX_Legacy_x64", "Engine/Binaries/ThirdParty/PhysX3/Win64/VS2015/APEX_Legacy_x64.dll", 0x19e000000ull, NULL, &k_zero_disp, NULL, 0 },
     { "APEX_Clothing_x64", "Engine/Binaries/ThirdParty/PhysX3/Win64/VS2015/APEX_Clothing_x64.dll", 0x1a2000000ull, NULL, &k_zero_disp, NULL, 0 },
+    { "APEX_Destructible_x64", "Engine/Binaries/ThirdParty/PhysX3/Win64/VS2015/APEX_Destructible_x64.dll", 0x1a6000000ull, NULL, &k_zero_disp, NULL, 0 },
 };
 
 const int w64_nmodspecs = (int)(sizeof(w64_modspecs) / sizeof(w64_modspecs[0]));
