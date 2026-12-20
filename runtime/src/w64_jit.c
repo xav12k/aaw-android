@@ -143,7 +143,11 @@ static int32_t se_cpuid_cb(void *ctx, uint32_t leaf, uint32_t subleaf, uint32_t 
                | (1u << 15) | (1u << 23) | (1u << 24) | (1u << 25) | (1u << 26);
         break;
     case 0x80000000u:
-        out[0] = 0x80000001u;
+        out[0] = 0x80000008u;
+        break;
+    case 0x80000006u:
+        /* ECX: cache line size 64, 8-way, 256 KB. UE4 divides by the cache line size. */
+        out[2] = 0x01006040u;
         break;
     case 0x80000001u:
         out[2] = 1u;

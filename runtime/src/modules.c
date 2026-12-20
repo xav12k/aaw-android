@@ -234,7 +234,7 @@ int w64_modules_init(const char *gamedir)
                 if (!v) {
                     uint32_t s = w64_import_slot(im->dll, im->name);
                     v = HLE_SENTINEL(s);
-                    if (w64_hostfn_name(v) && !w64_find(im->dll, im->name)) missing++;
+                    if (w64_hostfn_name(v) && !w64_find(im->dll, im->name)) { missing++; w64_log("[missing-import] %s!%s", im->dll, im->name); }
                     host++;
                 }
                 wr64(im->slot, v);
@@ -285,7 +285,7 @@ int w64_modules_init(const char *gamedir)
                             } else {
                                 uint32_t s = w64_import_slot(dll, nm_str);
                                 v = HLE_SENTINEL(s);
-                                if (w64_hostfn_name(v) && !w64_find(dll, nm_str)) missing++;
+                                if (w64_hostfn_name(v) && !w64_find(dll, nm_str)) { missing++; w64_log("[missing-import] %s!%s", dll, nm_str); }
                                 host++;
                             }
                         }
