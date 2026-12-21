@@ -1,7 +1,11 @@
 package com.aaw.volvisionmods;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -11,7 +15,7 @@ import android.view.MotionEvent;
 import android.view.View;
 
 /**
- * Watch_Dogs touch gamepad overlay driving XInput pad 0 + dedicated right analog stick & drag look
+ * Touch gamepad overlay (glossy Xbox-style sprites) driving XInput pad 0 + dedicated right analog stick & drag look
  * (WdActivity.native*). Includes Hack/Profile (X), Cover/Vault (A), Takedown/Cancel (B), Focus/Weapon (Y),
  * Weapon Wheel (LB), Craft/Gadget (RB), Aim/Brake (LT), Shoot/Accelerate (RT), Phone/D-Pad, Map (Back), Pause (Start).
  */
@@ -37,6 +41,32 @@ public class PadView extends View {
         new Btn("←", DPAD_LEFT, false), new Btn("→", DPAD_RIGHT, false),
     };
     private final RectF toggle = new RectF();
+    private final Paint sp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final ColorMatrixColorFilter pressedFilter = new ColorMatrixColorFilter(new ColorMatrix(new float[] {
+            1.25f, 0, 0, 0, 25, 0, 1.25f, 0, 0, 25, 0, 0, 1.25f, 0, 25, 0, 0, 0, 1, 0 }));
+    private Bitmap bmA, bmB, bmX, bmY, bmLB, bmRB, bmLT, bmRT, bmBack, bmStart, bmHome, bmL3, bmR3, bmDpad, bmBaseL, bmBaseR, bmKnobL, bmKnobR;
+    private Bitmap bm(int id) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inScaled = false;
+        return BitmapFactory.decodeResource(getResources(), id, o);
+    }
+    private Bitmap spriteFor(String label) {
+        switch (label) {
+            case "A": return bmA; case "B": return bmB; case "X": return bmX; case "Y": return bmY;
+            case "LB": return bmLB; case "RB": return bmRB; case "LT": return bmLT; case "RT": return bmRT;
+            case "Map": return bmBack; case "Start": return bmStart; case "LS": return bmL3; case "RS": return bmR3;
+            default: return null;
+        }
+    }
+    private void drawSprite(Canvas cv, Bitmap b, RectF r, boolean down, int alpha) {
+        if (b == null) return;
+        float sc = down ? 0.92f : 1f;
+        float cx = r.centerX(), cy = r.centerY(), hw = r.width() / 2 * sc, hh = r.height() / 2 * sc;
+        sp.setAlpha(alpha);
+        sp.setColorFilter(down ? pressedFilter : null);
+        cv.drawBitmap(b, null, new RectF(cx - hw, cy - hh, cx + hw, cy + hh), sp);
+        sp.setColorFilter(null);
+    }
     private boolean shown;
     private float lookX, lookY;
     static final float LOOK_GAIN = 1.0f;
@@ -72,6 +102,12 @@ public class PadView extends View {
 
     public PadView(Context c, String touchMode) {
         super(c);
+        bmA = bm(R.drawable.pad_a); bmB = bm(R.drawable.pad_b); bmX = bm(R.drawable.pad_x); bmY = bm(R.drawable.pad_y);
+        bmLB = bm(R.drawable.pad_lb); bmRB = bm(R.drawable.pad_rb); bmLT = bm(R.drawable.pad_lt); bmRT = bm(R.drawable.pad_rt);
+        bmBack = bm(R.drawable.pad_back); bmStart = bm(R.drawable.pad_start); bmHome = bm(R.drawable.pad_home);
+        bmL3 = bm(R.drawable.pad_l3); bmR3 = bm(R.drawable.pad_r3); bmDpad = bm(R.drawable.pad_dpad);
+        bmBaseL = bm(R.drawable.pad_stick_base_l); bmBaseR = bm(R.drawable.pad_stick_base_r);
+        bmKnobL = bm(R.drawable.pad_knob_l); bmKnobR = bm(R.drawable.pad_knob_r);
         if ("on".equals(touchMode)) shown = true;
         else if ("off".equals(touchMode)) shown = false;
         else shown = !hasHardwareGamepad();
@@ -92,11 +128,11 @@ public class PadView extends View {
         btns[3].r.set(cx - b, cy - d - b, cx + b, cy - d + b);   // Y top
         float sw = u * 2.1f, sh = u * 0.9f;
         btns[4].r.set(u * 0.5f, h - u * 6.4f, u * 0.5f + sw, h - u * 6.4f + sh);         // LB
-        btns[6].r.set(u * 0.5f, h - u * 7.6f, u * 0.5f + sw, h - u * 7.6f + sh);         // LT (Aim)
+        btns[6].r.set(u * 0.5f, h - u * 8.0f, u * 0.5f + sw, h - u * 8.0f + sw / 1.62f);   // LT
         btns[5].r.set(w - u * 0.5f - sw, h - u * 6.4f, w - u * 0.5f, h - u * 6.4f + sh); // RB
-        btns[7].r.set(w - u * 0.5f - sw, h - u * 7.6f, w - u * 0.5f, h - u * 7.6f + sh); // RT (Fire)
-        btns[8].r.set(w / 2f - u * 2.5f, u * 0.4f, w / 2f - u * 0.35f, u * 1.2f);        // Back (Map)
-        btns[9].r.set(w / 2f + u * 0.35f, u * 0.4f, w / 2f + u * 2.5f, u * 1.2f);        // Start
+        btns[7].r.set(w - u * 0.5f - sw, h - u * 8.0f, w - u * 0.5f, h - u * 8.0f + sw / 1.62f); // RT
+        btns[8].r.set(w / 2f - u * 1.5f, u * 0.4f, w / 2f - u * 0.5f, u * 1.4f);        // Back
+        btns[9].r.set(w / 2f + u * 0.5f, u * 0.4f, w / 2f + u * 1.5f, u * 1.4f);        // Start
         float sb = u * 0.52f;
         btns[10].r.set(stickCx + stickR * 1.25f - sb, stickCy + stickR * 0.85f - sb, stickCx + stickR * 1.25f + sb, stickCy + stickR * 0.85f + sb);
         /* Dedicated Right Analog Stick (camera look) between D-Pad and face buttons */
@@ -110,33 +146,29 @@ public class PadView extends View {
         btns[13].r.set(dcx - db, dcy + dd - db, dcx + db, dcy + dd + db); // Down
         btns[14].r.set(dcx - dd - db, dcy - db, dcx - dd + db, dcy + db); // Left
         btns[15].r.set(dcx + dd - db, dcy - db, dcx + dd + db, dcy + db); // Right
-        toggle.set(w - u * 2.0f, u * 0.4f, w - u * 0.4f, u * 1.2f);
+        toggle.set(w - u * 1.5f, u * 0.4f, w - u * 0.5f, u * 1.4f);
         text.setTextSize(u * 0.42f);
     }
 
     @Override protected void onDraw(Canvas cv) {
-        fill.setColor(Color.argb(95, 0, 0, 0));
-        cv.drawRoundRect(toggle, 12, 12, fill);
-        cv.drawRoundRect(toggle, 12, 12, stroke);
-        cv.drawText(shown ? "Pad ✕" : "Pad", toggle.centerX(), toggle.centerY() + text.getTextSize() / 3, text);
+        drawSprite(cv, bmHome, toggle, false, shown ? 150 : 110);
         if (!shown) return;
-        fill.setColor(Color.argb(58, 255, 255, 255));
-        cv.drawCircle(stickCx, stickCy, stickR, fill);
-        cv.drawCircle(stickCx, stickCy, stickR, stroke);
-        fill.setColor(Color.argb(145, 255, 255, 255));
-        cv.drawCircle(stickCx + lx * stickR, stickCy - ly * stickR, stickR * 0.4f, fill);
-        /* Right Analog Stick (Camera Look) */
-        fill.setColor(Color.argb(58, 255, 255, 255));
-        cv.drawCircle(rStickCx, rStickCy, rStickR, fill);
-        cv.drawCircle(rStickCx, rStickCy, rStickR, stroke);
-        fill.setColor(Color.argb(145, 255, 255, 255));
-        cv.drawCircle(rStickCx + rx * rStickR, rStickCy - ry * rStickR, rStickR * 0.4f, fill);
+        final int AL = 235;
+        drawSprite(cv, bmBaseL, new RectF(stickCx - stickR, stickCy - stickR, stickCx + stickR, stickCy + stickR), false, AL);
+        float kr = stickR * 0.63f, off = stickR * 0.5f;
+        drawSprite(cv, bmKnobL, new RectF(stickCx + lx * off - kr, stickCy - ly * off - kr, stickCx + lx * off + kr, stickCy - ly * off + kr), false, 250);
+        float rkr = rStickR * 0.63f, roff = rStickR * 0.5f;
+        drawSprite(cv, bmBaseR, new RectF(rStickCx - rStickR, rStickCy - rStickR, rStickCx + rStickR, rStickCy + rStickR), false, AL);
+        drawSprite(cv, bmKnobR, new RectF(rStickCx + rx * roff - rkr, rStickCy - ry * roff - rkr, rStickCx + rx * roff + rkr, rStickCy - ry * roff + rkr), false, 250);
+        /* D-Pad: one sprite across the four arm rects, pressed arm lit */
+        RectF dp = new RectF(btns[14].r.left, btns[12].r.top, btns[15].r.right, btns[13].r.bottom);
+        drawSprite(cv, bmDpad, dp, false, AL);
+        fill.setColor(Color.argb(110, 255, 255, 255));
+        for (int i = 12; i < 16; i++) if ((held & btns[i].bits) != 0) cv.drawRoundRect(btns[i].r, 10, 10, fill);
         for (Btn b : btns) {
-            boolean down = (held & b.bits) != 0;
-            fill.setColor(down ? Color.argb(175, 0, 200, 232) : Color.argb(75, 0, 0, 0));
-            if (b.round) { cv.drawOval(b.r, fill); cv.drawOval(b.r, stroke); }
-            else { cv.drawRoundRect(b.r, 14, 14, fill); cv.drawRoundRect(b.r, 14, 14, stroke); }
-            cv.drawText(b.label, b.r.centerX(), b.r.centerY() + text.getTextSize() / 3, text);
+            Bitmap bmp = spriteFor(b.label);
+            if (bmp == null) continue;
+            drawSprite(cv, bmp, b.r, (held & b.bits) != 0, AL);
         }
     }
 

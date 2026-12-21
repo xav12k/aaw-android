@@ -14,7 +14,13 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.TypedValue;
+import android.view.KeyEvent;
 import android.view.View;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import org.json.JSONObject;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -32,7 +38,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Start screen for Watch_Dogs Android: locates or imports PC game data
+ * Start screen (WebView launcher, Fight Card design) for Action Arcade Wrestling Android: locates or imports PC game data
  * (including removable SD cards via getExternalFilesDirs), manages Vulkan drivers
  * (Auto / Bundled Turnip / System / Custom .zip/.so), saves, presets, and launches the game.
  */
@@ -45,6 +51,7 @@ public class Launcher extends Activity {
     static final String PREF_TOUCH = "touch_mode"; // auto | on | off
 
     private TextView status, helpView;
+    private WebView web;
     private ProgressBar bar;
     private Button play, importBtn, packBtn, cancelBtn;
     private Button presetBtn, resBtn, fpsBtn, touchBtn, drvBtn, importDrvBtn, removeDrvBtn, clearJitBtn, copyLogBtn, exportLogBtn;
@@ -207,6 +214,7 @@ public class Launcher extends Activity {
         drvBtn.setText(getString(R.string.setting_driver, driverLabel(p)));
         VulkanDriverManager.CustomDriver selCustom = VulkanDriverManager.findSelected(this, p);
         removeDrvBtn.setVisibility(selCustom != null ? View.VISIBLE : View.GONE);
+        pushState();
     }
 
     private void cycleDriver() {
@@ -239,6 +247,7 @@ public class Launcher extends Activity {
                 : String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0));
         clearJitBtn.setText(getString(R.string.btn_clear_jit_cache, sz));
         clearJitBtn.setEnabled(bytes > 0L);
+        pushState();
     }
 
     private String readSmallFile(File f) {
@@ -430,13 +439,21 @@ public class Launcher extends Activity {
         sub.setPadding(0, 0, 0, dp(14));
         col.addView(sub);
 
-        status = new TextView(this);
+        status = new TextView(this) {
+            @Override public void setText(CharSequence t, BufferType bt) {
+                super.setText(t, bt);
+                pushStatus(t == null ? "" : t.toString());
+            }
+        };
         status.setTextColor(Color.rgb(236, 232, 228));
         status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         status.setPadding(0, 0, 0, dp(8));
         col.addView(status);
 
-        bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal) {
+            @Override public synchronized void setProgress(int p) { super.setProgress(p); js("onProgress(" + p + ")"); }
+            @Override public void setVisibility(int v) { super.setVisibility(v); js("onBusy(" + (v == View.VISIBLE) + ")"); }
+        };
         bar.setMax(1000);
         bar.setVisibility(View.GONE);
         col.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(14)));
@@ -570,11 +587,149 @@ public class Launcher extends Activity {
         sv.setFillViewport(true);
         sv.setBackgroundColor(Color.rgb(12, 16, 22));
         sv.addView(col);
-        setContentView(sv);
+        setupWeb();
         refresh();
         if (getIntent().getBooleanExtra("autostart", false) && GameImporter.installed(gameDir(this))) {
             startGame();
         }
+    }
+
+    /* ---------------- WebView launcher ---------------- */
+    private void js(String code) {
+        final WebView w = web;
+        if (w == null) return;
+        w.post(() -> w.evaluateJavascript(code, null));
+    }
+
+    private void pushStatus(String t) { js("onStatus(" + JSONObject.quote(t) + ")"); }
+
+    private void pushState() { if (web != null) js("setState(" + stateJson() + ")"); }
+
+    private String cacheSizeLabel() {
+        File u = userDir(this);
+        long bytes = dirSize(jitCacheDir(this)) + dirSize(new File(u, "dxvk_cache")) + dirSize(new File(u, "mesa_cache"))
+                + dirSize(new File(getCacheDir(), "mesa_cache")) + dirSize(new File(u, "app_process64.dxvk-cache"))
+                + dirSize(new File(u, "vk_pipeline.cache"));
+        return bytes <= 0L ? "EMPTY" : String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0));
+    }
+
+    private String stateJson() {
+        try {
+            SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+            JSONObject o = new JSONObject();
+            File g = gameDir(this);
+            o.put("found", GameImporter.installed(g));
+            o.put("path", g.getAbsolutePath());
+            String res = p.getString(PREF_RES, defaultRes());
+            o.put("res", "native".equals(res) ? "Native" : res + "p");
+            String pre = p.getString(PREF_PRESET, defaultPreset());
+            o.put("preset", pre.substring(0, 1).toUpperCase(Locale.ROOT) + pre.substring(1));
+            o.put("fps", p.getInt(PREF_FPS, defaultFps()) + " FPS");
+            String t = p.getString(PREF_TOUCH, "auto");
+            o.put("touch", t.substring(0, 1).toUpperCase(Locale.ROOT) + t.substring(1));
+            o.put("driver", driverLabel(p));
+            o.put("ver", BuildConfig.VERSION_NAME);
+            o.put("cache", cacheSizeLabel());
+            return o.toString();
+        } catch (Exception e) {
+            return "{}";
+        }
+    }
+
+    private void uiSync(Runnable r) {
+        if (Looper.myLooper() == Looper.getMainLooper()) { r.run(); return; }
+        final java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1);
+        ui.post(() -> { try { r.run(); } finally { l.countDown(); } });
+        try { l.await(2, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
+    }
+
+    private final class Bridge {
+        @JavascriptInterface public String getState() { return stateJson(); }
+        @JavascriptInterface public void play() { ui.post(() -> { if (GameImporter.installed(gameDir(Launcher.this))) startGame(); }); }
+        @JavascriptInterface public void chooseFolder() { ui.post(Launcher.this::pickFolder); }
+        @JavascriptInterface public void importPack() { ui.post(Launcher.this::pickPack); }
+        @JavascriptInterface public void importDriver() { ui.post(Launcher.this::pickDriver); }
+        @JavascriptInterface public void copyLog() { ui.post(Launcher.this::copyRuntimeLog); }
+        @JavascriptInterface public void exportLog() { ui.post(Launcher.this::exportRuntimeLog); }
+        @JavascriptInterface public void clearCache() { ui.post(() -> { if (clearJitBtn != null) clearJitBtn.performClick(); pushState(); }); }
+        @JavascriptInterface public void cancelImport() { ui.post(() -> { if (importer != null) importer.cancel(); }); }
+        @JavascriptInterface public void quit() { ui.post(Launcher.this::finish); }
+        @JavascriptInterface public void openUrl(String url) {
+            ui.post(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) { } });
+        }
+        @JavascriptInterface public String cycle(String key) {
+            uiSync(() -> {
+                if ("res".equals(key)) resBtn.performClick();
+                else if ("preset".equals(key)) presetBtn.performClick();
+                else if ("fps".equals(key)) fpsBtn.performClick();
+                else if ("touch".equals(key)) touchBtn.performClick();
+                else if ("driver".equals(key)) cycleDriver();
+            });
+            return stateJson();
+        }
+    }
+
+    @android.annotation.SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    private void setupWeb() {
+        hideBars();
+        web = new WebView(this);
+        web.setBackgroundColor(Color.BLACK);
+        WebSettings ws = web.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setAllowFileAccess(true);
+        ws.setMediaPlaybackRequiresUserGesture(false);
+        ws.setUseWideViewPort(false);
+        ws.setLoadWithOverviewMode(false);
+        ws.setTextZoom(100);
+        ws.setSupportZoom(false);
+        ws.setBuiltInZoomControls(false);
+        ws.setDisplayZoomControls(false);
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        web.setVerticalScrollBarEnabled(false);
+        web.setHorizontalScrollBarEnabled(false);
+        web.addJavascriptInterface(new Bridge(), "Android");
+        web.setFocusable(true);
+        web.setFocusableInTouchMode(true);
+        setContentView(web, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        web.loadUrl("file:///android_asset/launcher/index.html");
+        web.requestFocus();
+    }
+
+    @SuppressWarnings("deprecation")
+    private void hideBars() {
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (Build.VERSION.SDK_INT >= 28) {
+            getWindow().getAttributes().layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && web != null) { hideBars(); js("refit()"); }
+    }
+
+    @Override public boolean onKeyDown(int code, KeyEvent e) {
+        String k = null;
+        switch (code) {
+            case KeyEvent.KEYCODE_DPAD_LEFT: k = "left"; break;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: k = "right"; break;
+            case KeyEvent.KEYCODE_DPAD_UP: k = "up"; break;
+            case KeyEvent.KEYCODE_DPAD_DOWN: k = "down"; break;
+            case KeyEvent.KEYCODE_BUTTON_A: case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: k = "enter"; break;
+            case KeyEvent.KEYCODE_BUTTON_B: k = "back"; break;
+            default: break;
+        }
+        if (k != null && web != null) { js("nav('" + k + "')"); return true; }
+        return super.onKeyDown(code, e);
+    }
+
+    @Override public void onBackPressed() {
+        if (web == null) { super.onBackPressed(); return; }
+        web.evaluateJavascript("onBack()", v -> { if ("true".equals(v)) finish(); });
     }
 
     @Override protected void onResume() {
@@ -620,6 +775,7 @@ public class Launcher extends Activity {
         packBtn.setEnabled(!busy);
         cancelBtn.setVisibility(busy ? View.VISIBLE : View.GONE);
         bar.setVisibility(busy ? View.VISIBLE : View.GONE);
+        pushState();
     }
 
     private void unpack(File pack, Runnable afterwards) {
