@@ -1380,13 +1380,13 @@ static void *thread_main(void *arg)
     return NULL;
 }
 
-static void CreateThread_(CPU *c)
+uint64_t w64_spawn_thread(uint64_t start, uint64_t param, uint32_t flags, uint32_t *tid_out)
 {
     thr_t *t = calloc(1, sizeof *t);
-    t->start = A(2); t->param = A(3); t->tid = w64_alloc_tid();
+    t->start = start; t->param = param; t->tid = w64_alloc_tid();
     t->obj = wobj_alloc(H_THREAD);
     t->obj->tid = t->tid;
-    if (AU(4) & 4) t->obj->start_hold = 1;          /* CREATE_SUSPENDED */
+    if (flags & 4) t->obj->start_hold = 1;          /* CREATE_SUSPENDED */
     uint64_t h = w64_handle_new(H_THREAD, t->obj);
     pthread_attr_t at;
     pthread_attr_init(&at);
@@ -1398,11 +1398,18 @@ static void CreateThread_(CPU *c)
     pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
     int perr = pthread_create(&t->obj->th, &at, thread_main, t);
     pthread_attr_destroy(&at);
-    if (perr) { w64_log("[thread] pthread_create failed: err=%d (%s)", perr, strerror(perr)); w64_handle_close(h); RET(0); }
-    if (A(5)) wr32(A(5), (uint32_t)t->tid);
+    if (perr) { w64_log("[thread] pthread_create failed: err=%d (%s)", perr, strerror(perr)); w64_handle_close(h); return 0; }
+    if (tid_out) *tid_out = (uint32_t)t->tid;
     if (w64_trace || getenv("W64_WATCH"))
         w64_log("[thread] tid=%#llx start=%#llx param=%#llx flags=%#x",
-                (unsigned long long)t->tid, (unsigned long long)t->start, (unsigned long long)t->param, AU(4));
+                (unsigned long long)t->tid, (unsigned long long)t->start, (unsigned long long)t->param, flags);
+    return h;
+}
+static void CreateThread_(CPU *c)
+{
+    uint32_t tid = 0;
+    uint64_t h = w64_spawn_thread(A(2), A(3), AU(4), &tid);
+    if (h && A(5)) wr32(A(5), tid);
     RET(h);
 }
 /* ---- thread pool timers: a host thread per timer calls fn(instance, context, timer) ---- */
