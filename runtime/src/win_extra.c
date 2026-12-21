@@ -11,6 +11,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <netinet/in.h>
+#include <netdb.h>
 #include <netinet/tcp.h>
 #include <poll.h>
 #include <pthread.h>
@@ -166,11 +167,27 @@ static void accept_(CPU *c)
     if (A(1) && A(2)) sockaddr_posix_to_win(&ss, sl, AP(1), A(2));
     RET((uint64_t)(unsigned)fd);
 }
+static int net_on(void)
+{
+    static int v = -1;
+    if (v < 0) { const char *e = getenv("W64_NET"); v = (e && e[0] == '0') ? 0 : 1; }
+    return v;
+}
+static void log_peer(const char *what, const struct sockaddr_storage *ss)
+{
+    char b[64] = "?"; int port = 0;
+    if (ss->ss_family == AF_INET) { inet_ntop(AF_INET, &((const struct sockaddr_in *)ss)->sin_addr, b, sizeof b); port = ntohs(((const struct sockaddr_in *)ss)->sin_port); }
+    else if (ss->ss_family == AF_INET6) { inet_ntop(AF_INET6, &((const struct sockaddr_in6 *)ss)->sin6_addr, b, sizeof b); port = ntohs(((const struct sockaddr_in6 *)ss)->sin6_port); }
+    w64_log("[net] %s %s:%d", what, b, port);
+}
 static void connect_(CPU *c)
 {
     struct sockaddr_storage ss; socklen_t sl = 0;
     if (sockaddr_win_to_posix(AP(1), AI(2), &ss, &sl) < 0) { t_wsa_err = 10022; RET(SOCKET_ERROR); }
-    if (!is_loopback_addr(&ss)) { t_wsa_err = 10061 /* WSAECONNREFUSED */; RET(SOCKET_ERROR); }
+    if (!is_loopback_addr(&ss)) {
+        if (!net_on()) { t_wsa_err = 10061 /* WSAECONNREFUSED */; RET(SOCKET_ERROR); }
+        log_peer("connect", &ss);
+    }
     if (connect((int)A(0), (struct sockaddr *)&ss, sl) < 0) { t_wsa_err = errno_to_wsa(errno); RET(SOCKET_ERROR); }
     RET(0);
 }
@@ -252,7 +269,7 @@ static void sendto_(CPU *c)
     struct sockaddr_storage ss; socklen_t sl = 0;
     struct sockaddr *sa = NULL;
     if (A(4) && AI(5) > 0) {
-        if (sockaddr_win_to_posix(AP(4), AI(5), &ss, &sl) < 0 || !is_loopback_addr(&ss)) { t_wsa_err = 10061; RET(SOCKET_ERROR); }
+        if (sockaddr_win_to_posix(AP(4), AI(5), &ss, &sl) < 0 || (!is_loopback_addr(&ss) && !net_on())) { t_wsa_err = 10061; RET(SOCKET_ERROR); }
         sa = (struct sockaddr *)&ss;
     }
     ssize_t r = sendto((int)A(0), AP(1), (size_t)AI(2), AI(3) | MSG_NOSIGNAL, sa, sl);
@@ -347,8 +364,84 @@ static void WSASetLastError_(CPU *c) { t_wsa_err = AI(0); RETV(); }
 static void htonl_(CPU *c) { RET(__builtin_bswap32(AU(0))); }
 static void htons_(CPU *c) { RET(__builtin_bswap16((uint16_t)A(0))); }
 static void gethostname_(CPU *c) { if (A(0) && AI(1) > 8) strcpy((char *)AP(0), "android"); RET(0); }
-static void getaddrinfo_(CPU *c) { if (A(3)) wr64(A(3), 0); RET(11001); }   /* WSAHOST_NOT_FOUND */
-static void freeaddrinfo_(CPU *c) { RETV(); }
+/* Winsock ADDRINFO (x64): flags,family,socktype,protocol (int x4), addrlen (size_t @16), canonname (@24), addr (@32), next (@40); 48 bytes. */
+static int gai_err_to_wsa(int e)
+{
+    switch (e) {
+    case EAI_NONAME: return 11001;      /* WSAHOST_NOT_FOUND */
+    case EAI_AGAIN: return 11002;       /* WSATRY_AGAIN */
+    case EAI_FAIL: return 11003;        /* WSANO_RECOVERY */
+    case EAI_FAMILY: return 10047;
+    case EAI_SERVICE: return 10109;     /* WSATYPE_NOT_FOUND */
+    case EAI_SOCKTYPE: return 10044;
+    default: return 11001;
+    }
+}
+static int do_getaddrinfo(const char *node, const char *serv, const uint8_t *hints, uint64_t out_ptr, int wide)
+{
+    if (out_ptr) wr64(out_ptr, 0);
+    if (!net_on()) { t_wsa_err = 11001; return 11001; }
+    struct addrinfo h, *res = NULL;
+    memset(&h, 0, sizeof h);
+    h.ai_family = AF_UNSPEC;
+    if (hints) {
+        int wf = (int)rd32((uint64_t)(uintptr_t)hints + 0), fam = (int)rd32((uint64_t)(uintptr_t)hints + 4);
+        h.ai_socktype = (int)rd32((uint64_t)(uintptr_t)hints + 8);
+        h.ai_protocol = (int)rd32((uint64_t)(uintptr_t)hints + 12);
+        h.ai_family = fam == 2 ? AF_INET : fam == 23 ? AF_INET6 : AF_UNSPEC;
+        if (wf & 0x1) h.ai_flags |= AI_PASSIVE;
+        if (wf & 0x2) h.ai_flags |= AI_CANONNAME;
+        if (wf & 0x4) h.ai_flags |= AI_NUMERICHOST;
+        if (wf & 0x8) h.ai_flags |= AI_NUMERICSERV;
+    }
+    int e = getaddrinfo(node, serv, &h, &res);
+    if (e != 0) {
+        w64_log("[net] getaddrinfo %s -> failed (%s)", node ? node : "(null)", gai_strerror(e));
+        t_wsa_err = gai_err_to_wsa(e); return t_wsa_err;
+    }
+    uint8_t *head = NULL, *tail = NULL; int n = 0;
+    for (struct addrinfo *a = res; a; a = a->ai_next) {
+        if (a->ai_family != AF_INET && a->ai_family != AF_INET6) continue;
+        uint8_t *blk = calloc(1, 48 + sizeof(struct sockaddr_storage));
+        if (!blk) break;
+        uint8_t *sa = blk + 48;
+        memcpy(sa, a->ai_addr, a->ai_addrlen);
+        uint16_t wfam = a->ai_family == AF_INET ? 2 : 23;
+        memcpy(sa, &wfam, 2);
+        int32_t fam = wfam, st = a->ai_socktype, pr = a->ai_protocol;
+        memcpy(blk + 4, &fam, 4); memcpy(blk + 8, &st, 4); memcpy(blk + 12, &pr, 4);
+        uint64_t len = a->ai_addrlen, ptr = (uint64_t)(uintptr_t)sa;
+        memcpy(blk + 16, &len, 8); memcpy(blk + 32, &ptr, 8);
+        if (tail) { uint64_t nx = (uint64_t)(uintptr_t)blk; memcpy(tail + 40, &nx, 8); } else head = blk;
+        tail = blk; n++;
+    }
+    freeaddrinfo(res);
+    (void)wide;
+    if (!head) { t_wsa_err = 11001; return 11001; }
+    if (out_ptr) wr64(out_ptr, (uint64_t)(uintptr_t)head);
+    w64_log("[net] getaddrinfo %s -> %d result(s)", node ? node : "(null)", n);
+    t_wsa_err = 0;
+    return 0;
+}
+static void getaddrinfo_(CPU *c) { RET((uint32_t)do_getaddrinfo(A(0) ? AS(0) : NULL, A(1) ? AS(1) : NULL, A(2) ? AP(2) : NULL, A(3), 0)); }
+static void utf16_to_ascii(uint64_t p, char *dst, size_t cap)
+{
+    size_t i = 0;
+    if (p) for (; i + 1 < cap; i++) { uint16_t ch = rd16(p + i * 2); if (!ch) break; dst[i] = ch < 128 ? (char)ch : '?'; }
+    dst[i] = 0;
+}
+static void GetAddrInfoW_(CPU *c)
+{
+    char node[260], serv[64];
+    utf16_to_ascii(A(0), node, sizeof node); utf16_to_ascii(A(1), serv, sizeof serv);
+    RET((uint32_t)do_getaddrinfo(A(0) ? node : NULL, A(1) ? serv : NULL, A(2) ? AP(2) : NULL, A(3), 1));
+}
+static void freeaddrinfo_(CPU *c)
+{
+    uint8_t *p = (uint8_t *)(uintptr_t)A(0);
+    while (p) { uint64_t nx; memcpy(&nx, p + 40, 8); free(p); p = (uint8_t *)(uintptr_t)nx; }
+    RETV();
+}
 static void inet_addr_(CPU *c)
 {
     if (!A(0)) RET(0xFFFFFFFFu);
@@ -874,7 +967,7 @@ static const w64_export_t extra_exports[] = {
     { "WS2_32.dll", "#9", htons_ }, { "WS2_32.dll", "#15", htons_ }, { "WS2_32.dll", "htons", htons_ }, { "WS2_32.dll", "ntohs", htons_ },
     { "WS2_32.dll", "#3", closesocket_ }, { "WS2_32.dll", "closesocket", closesocket_ },
     { "WS2_32.dll", "#57", gethostname_ }, { "WS2_32.dll", "gethostname", gethostname_ },
-    { "WS2_32.dll", "getaddrinfo", getaddrinfo_ }, { "WS2_32.dll", "GetAddrInfoW", getaddrinfo_ },
+    { "WS2_32.dll", "getaddrinfo", getaddrinfo_ }, { "WS2_32.dll", "GetAddrInfoW", GetAddrInfoW_ },
     { "WS2_32.dll", "freeaddrinfo", freeaddrinfo_ }, { "WS2_32.dll", "FreeAddrInfoW", freeaddrinfo_ },
     { "WS2_32.dll", "#11", inet_addr_ }, { "WS2_32.dll", "inet_addr", inet_addr_ },
     { "WS2_32.dll", "#12", inet_ntoa_ }, { "WS2_32.dll", "inet_ntoa", inet_ntoa_ },
