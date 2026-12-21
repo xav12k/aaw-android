@@ -2322,6 +2322,60 @@ static void gdi_PtInRegion_(CPU *c)
     RET(x >= r[0] && x < r[2] && y >= r[1] && y < r[3] ? 1 : 0);
 }
 
+/* ---- MSVC x64 RTTI: __RTDynamicCast / __RTCastToVoid / __RTtypeid ---- */
+typedef struct { uint32_t sig, offset, cd_offset; int32_t type_desc, class_desc, self; } rtti_col_t;
+typedef struct { uint32_t sig, attrs, nbases; int32_t base_array; } rtti_chd_t;
+typedef struct { int32_t type_desc; uint32_t ncontained; int32_t mdisp, pdisp, vdisp; uint32_t attrs; int32_t chd; } rtti_bcd_t;
+static const rtti_col_t *rtti_col(const char *obj)
+{
+    const void *const *vt = *(const void *const *const *)obj;
+    const rtti_col_t *col = vt ? (const rtti_col_t *)vt[-1] : NULL;
+    return (col && col->sig == 1) ? col : NULL;
+}
+static char *rtti_complete(char *obj, const rtti_col_t *col)
+{
+    char *comp = obj - col->offset;
+    if (col->cd_offset) comp -= *(const int32_t *)(obj - col->cd_offset);
+    return comp;
+}
+static void vc_RTDynamicCast_(CPU *c)
+{
+    char *obj = (char *)(uintptr_t)A(0);
+    const char *tgt = (const char *)(uintptr_t)A(3);
+    if (!obj || !tgt) RET(0);
+    const rtti_col_t *col = rtti_col(obj);
+    if (!col) RET(0);
+    const char *base = (const char *)col - (uint32_t)col->self;
+    const rtti_chd_t *chd = (const rtti_chd_t *)(base + col->class_desc);
+    const int32_t *arr = (const int32_t *)(base + chd->base_array);
+    char *comp = rtti_complete(obj, col);
+    for (uint32_t i = 0; i < chd->nbases; i++) {
+        const rtti_bcd_t *b = (const rtti_bcd_t *)(base + arr[i]);
+        const char *td = base + b->type_desc;
+        if (td != tgt && strcmp(td + 16, tgt + 16) != 0) continue;
+        char *r = comp + b->mdisp;
+        if (b->pdisp >= 0) {
+            const int32_t *vbt = *(const int32_t *const *)(comp + b->pdisp);
+            r = comp + b->pdisp + vbt[b->vdisp / 4] + b->mdisp;
+        }
+        RET((uintptr_t)r);
+    }
+    RET(0);   /* not found (a throwing dynamic_cast<T&> would raise std::bad_cast) */
+}
+static void vc_RTCastToVoid_(CPU *c)
+{
+    char *obj = (char *)(uintptr_t)A(0);
+    if (!obj) RET(0);
+    const rtti_col_t *col = rtti_col(obj);
+    RET(col ? (uintptr_t)rtti_complete(obj, col) : 0);
+}
+static void vc_RTtypeid_(CPU *c)
+{
+    char *obj = (char *)(uintptr_t)A(0);
+    const rtti_col_t *col = obj ? rtti_col(obj) : NULL;
+    RET(col ? (uintptr_t)((const char *)col - (uint32_t)col->self + col->type_desc) : 0);
+}
+
 static const w64_export_t ue5_compat_exports[] = {
     /* VCRUNTIME140 / VCRUNTIME140_1 */
     { "VCRUNTIME140.dll", "strstr", vc_strstr_ },
@@ -2334,8 +2388,9 @@ static const w64_export_t ue5_compat_exports[] = {
     { "VCRUNTIME140.dll", "__std_type_info_name", vc_type_info_name_ },
     { "VCRUNTIME140.dll", "__current_exception", vc_current_exception_ },
     { "VCRUNTIME140.dll", "__current_exception_context", vc_current_exception_ctx_ },
-    { "VCRUNTIME140.dll", "__RTDynamicCast", u_ret0_ },
-    { "VCRUNTIME140.dll", "__RTtypeid", u_ret0_ },
+    { "VCRUNTIME140.dll", "__RTDynamicCast", vc_RTDynamicCast_ },
+    { "VCRUNTIME140.dll", "__RTCastToVoid", vc_RTCastToVoid_ },
+    { "VCRUNTIME140.dll", "__RTtypeid", vc_RTtypeid_ },
     { "VCRUNTIME140_1.dll", "__CxxFrameHandler4", vc_CxxFrameHandler4_ },
     /* MSVCP140 */
     { "MSVCP140.dll", "_Mtx_init_in_situ", mtx_init_in_situ_ },
