@@ -56,7 +56,7 @@ html,body{width:100%;height:100%;background:#000;overflow:hidden;font-family:Fir
 <div id="panelwrap" class="a"><div id="panel"><h2 id="ph"></h2><div id="rows"></div><div id="hint">TAP A ROW · Ⓑ CLOSE</div></div></div>
 </div>
 <script>
-var S={found:false,res:"",preset:"",fps:"",touch:"",driver:"",ver:"",cache:"",path:""};
+var S={meter:"Off",found:false,res:"",preset:"",fps:"",touch:"",driver:"",ver:"",cache:"",path:""};
 var MENU=[["PLAY","Start the game"],["ADD GAME FILES","Choose folder"],["GRAPHICS","Resolution · FPS"],["CONTROLS","Touch · Gamepad"],["LOGS","Share log"],["UPDATES","volvisionmods.com"]];
 var sel=0,panel=null,prow=0,busy=false;
 var tabs=document.getElementById('tabs');
@@ -73,7 +73,7 @@ function onProgress(p){$('prog').firstChild.style.width=(p/10)+'%'}
 $('cancel').addEventListener('click',function(){Android.cancelImport()});
 var PANELS={
  files:{t:"ADD GAME FILES",rows:function(){return[["Choose game folder","",function(){Android.chooseFolder();closeP()}],["Import game pack (.zip)","",function(){Android.importPack();closeP()}],["Game data",S.found?"FOUND ✓":"NOT FOUND",null]]}},
- gfx:{t:"GRAPHICS",rows:function(){return[["Resolution",S.res,function(){cyc('res')}],["Quality preset",S.preset,function(){cyc('preset')}],["Frame rate",S.fps,function(){cyc('fps')}],["Vulkan driver",S.driver,function(){cyc('driver')}],["Import custom driver","",function(){Android.importDriver();closeP()}]]}},
+ gfx:{t:"GRAPHICS",rows:function(){return[["Resolution",S.res,function(){cyc('res')}],["Quality preset",S.preset,function(){cyc('preset')}],["Frame rate",S.fps,function(){cyc('fps')}],["FPS meter",S.meter,function(){cyc('meter')}],["Vulkan driver",S.driver,function(){cyc('driver')}],["Import custom driver","",function(){Android.importDriver();closeP()}]]}},
  ctl:{t:"CONTROLS",rows:function(){return[["Touch controls",S.touch,function(){cyc('touch')}]]}},
  logs:{t:"LOGS",rows:function(){return[["Copy log","",function(){Android.copyLog();closeP()}],["Export log to file","",function(){Android.exportLog();closeP()}],["Clear shader cache",S.cache,function(){Android.clearCache()}]]}}
 };

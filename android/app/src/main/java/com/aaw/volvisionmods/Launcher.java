@@ -49,6 +49,7 @@ public class Launcher extends Activity {
     static final String PREF_PRESET = "gfx_preset"; // low | balanced | high
     static final String PREF_FPS = "fps_cap";      // 30 | 60
     static final String PREF_TOUCH = "touch_mode"; // auto | on | off
+    static final String PREF_FPSMETER = "fps_meter"; // boolean
 
     private TextView status, helpView;
     private WebView web;
@@ -628,6 +629,7 @@ public class Launcher extends Activity {
             String t = p.getString(PREF_TOUCH, "auto");
             o.put("touch", t.substring(0, 1).toUpperCase(Locale.ROOT) + t.substring(1));
             o.put("driver", driverLabel(p));
+            o.put("meter", p.getBoolean(PREF_FPSMETER, false) ? "On" : "Off");
             o.put("ver", BuildConfig.VERSION_NAME);
             o.put("cache", cacheSizeLabel());
             return o.toString();
@@ -663,6 +665,11 @@ public class Launcher extends Activity {
                 else if ("preset".equals(key)) presetBtn.performClick();
                 else if ("fps".equals(key)) fpsBtn.performClick();
                 else if ("touch".equals(key)) touchBtn.performClick();
+                else if ("meter".equals(key)) {
+                    SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
+                    p.edit().putBoolean(PREF_FPSMETER, !p.getBoolean(PREF_FPSMETER, false)).apply();
+                    pushState();
+                }
                 else if ("driver".equals(key)) cycleDriver();
             });
             return stateJson();
@@ -822,6 +829,7 @@ public class Launcher extends Activity {
         i.putExtra("gfx_preset", p.getString(PREF_PRESET, defaultPreset()));
         i.putExtra("fps_cap", p.getInt(PREF_FPS, defaultFps()));
         i.putExtra("touch_mode", p.getString(PREF_TOUCH, "auto"));
+        i.putExtra("fps_meter", p.getBoolean(PREF_FPSMETER, false));
         VulkanDriverManager.CustomDriver cd = VulkanDriverManager.findSelected(this, p);
         if (cd != null) {
             i.putExtra("vk_driver", "custom");

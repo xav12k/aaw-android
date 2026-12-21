@@ -13,6 +13,7 @@ import android.view.Gravity;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
@@ -34,6 +35,24 @@ import java.io.InputStream;
 public class WdActivity extends SDLActivity {
     private PadView padView;
     private String touchMode = "auto";
+    private TextView fpsView;
+    private long fpsLastPresents, fpsLastT;
+    private final Runnable fpsPoll = new Runnable() {
+        @Override public void run() {
+            if (fpsView == null) return;
+            try {
+                long[] st = nativeBootStats();
+                long now = android.os.SystemClock.elapsedRealtime();
+                if (st != null && st.length >= 3 && st[2] > 0 && fpsLastT > 0 && now > fpsLastT) {
+                    long fps = Math.round((st[2] - fpsLastPresents) * 1000.0 / (now - fpsLastT));
+                    fpsView.setText(fps + " FPS");
+                }
+                if (st != null && st.length >= 3) fpsLastPresents = st[2];
+                fpsLastT = now;
+            } catch (Throwable ignored) { }
+            bootHandler.postDelayed(this, 500);
+        }
+    };
     private LinearLayout bootOverlay;
     private TextView bootTitleView, bootSubView;
     private final Handler bootHandler = new Handler(Looper.getMainLooper());
@@ -132,6 +151,22 @@ public class WdActivity extends SDLActivity {
             padView = new PadView(this, touchMode);
             mLayout.addView(padView,
                     new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+            boolean meter = (in != null && in.hasExtra("fps_meter")) ? in.getBooleanExtra("fps_meter", false) : prefs.getBoolean(Launcher.PREF_FPSMETER, false);
+            if (meter) {
+                fpsView = new TextView(this);
+                fpsView.setTextColor(0xFFFFD500);
+                fpsView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+                fpsView.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+                fpsView.setBackgroundColor(0x99000000);
+                fpsView.setPadding(18, 6, 18, 6);
+                fpsView.setText("-- FPS");
+                fpsView.setClickable(false);
+                RelativeLayout.LayoutParams flp = new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                flp.leftMargin = 24; flp.topMargin = 16;
+                mLayout.addView(fpsView, flp);
+                bootHandler.postDelayed(fpsPoll, 1000);
+            }
 
             /* Non-blocking first-boot JIT compilation indicator; hides automatically on first Vulkan Present */
             bootOverlay = new LinearLayout(this);
