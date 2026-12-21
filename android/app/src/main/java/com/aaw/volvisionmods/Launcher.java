@@ -254,7 +254,7 @@ public class Launcher extends Activity {
 
     private void appendDiagnosticHeader(StringBuilder sb) {
         SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
-        sb.append("=== Watch_Dogs Android Diagnostic Header ===\n");
+        sb.append("=== Action Arcade Wrestling Android Diagnostic Header ===\n");
         boolean hasAot = WdActivity.hasBundledAot(this);
         sb.append("App: v").append(BuildConfig.VERSION_NAME)
           .append(" (code ").append(BuildConfig.VERSION_CODE)
