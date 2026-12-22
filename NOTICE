@@ -9,3 +9,5 @@ No game files are included. You need your own legally owned PC copy of the game.
 Do not share APKs or caches built from your own game files.
 
 Launcher fonts: Anton (OFL), Fira Sans (OFL) - bundled in android/app/src/main/assets/launcher/fonts.
+
+The speed helpers android_perf.c and gpu_boost.c are from BelmanteGu's ports (UltraStreetFighterIVPCRecomp), used with permission.

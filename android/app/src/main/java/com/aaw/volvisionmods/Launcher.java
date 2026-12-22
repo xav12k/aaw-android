@@ -183,9 +183,26 @@ public class Launcher extends Activity {
         return mi.totalMem > 0L && mi.totalMem <= (9L << 30);
     }
 
-    private String defaultPreset() { return "balanced"; }
-    private int defaultFps() { return 30; }
-    private String defaultRes() { return "720"; }
+    /** The start settings fit the phone: fewer than 4 fast cores or little memory: 540p and the low preset. */
+    private static int strong = -1;
+    private boolean isStrong() {
+        if (strong >= 0) return strong == 1;
+        long lo = Long.MAX_VALUE;
+        List<Long> f = new ArrayList<>();
+        for (int i = 0; i < 16; i++) {
+            try { f.add(Long.parseLong(readSmallFile(new File("/sys/devices/system/cpu/cpu" + i + "/cpufreq/cpuinfo_max_freq")))); } catch (NumberFormatException e) { break; }
+            lo = Math.min(lo, f.get(i));
+        }
+        int fast = 0;
+        for (long v : f) if (v > lo) fast++;
+        android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+        ((android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(mi);
+        strong = (f.isEmpty() || fast >= 4) && mi.totalMem > (65L << 30) / 10 ? 1 : 0;
+        return strong == 1;
+    }
+    private String defaultPreset() { return isStrong() ? "balanced" : "low"; }
+    private int defaultFps() { return 60; }
+    private String defaultRes() { return isStrong() ? "720" : "540"; }
 
     private void updateSettingButtons() {
         SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);

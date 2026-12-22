@@ -190,6 +190,7 @@ static void tr_draw(ID3D11DeviceContext* c, const char* what, UINT count, UINT s
 // After each selected draw the first bound render target is copied to a staging texture and
 // written raw to <user dir>/dump/f<frame>_d<draw>.raw (header: w h dxgi-format row-pitch).
 extern "C" const char* hp_userdir(void);
+extern "C" void gpu_boost_start(void);
 static long g_dump_frame = -1, g_dump_a = 0, g_dump_b = -1;
 static void dump_rt(ID3D11DeviceContext* c) {
     static int init = 0;
@@ -611,6 +612,9 @@ extern "C" int32_t hp_d3d11_create_device(void* adapter, uint32_t driver, uint32
     }
 #endif
     flags &= ~uint32_t(D3D11_CREATE_DEVICE_DEBUG);
+#ifdef __ANDROID__
+    gpu_boost_start();                       // runtime/src/gpu_boost.c: before the driver makes its contexts
+#endif
     HRESULT hr = D3D11CreateDevice(static_cast<IDXGIAdapter*>(adapter), D3D_DRIVER_TYPE(driver), nullptr, flags,
                                    static_cast<const D3D_FEATURE_LEVEL*>(levels), nlevels, sdk,
                                    reinterpret_cast<ID3D11Device**>(device), static_cast<D3D_FEATURE_LEVEL*>(level),
@@ -640,6 +644,7 @@ extern "C" int32_t hp_dxgi_create_factory(uint32_t flags, const void* riid, void
 // (paused), and keeps the frame latency waitable object counting when DXVK skips a present
 // (DXGI_STATUS_OCCLUDED, no swap chain): on Windows it is signalled for every Present, and Unity
 // waits on it before each frame.
+extern "C" void usf_perf_frame(void);   // runtime/src/android_perf.c: frame times for the system's clock hints
 extern "C" unsigned long hp_present_count(void) { return __atomic_load_n(&g_frame, __ATOMIC_RELAXED); }
 static std::atomic<uint32_t> g_st_gp_n{0}, g_st_cp_n{0}, g_st_sp_n{0};
 static std::atomic<uint64_t> g_st_gp_us{0}, g_st_cp_us{0}, g_st_sp_us{0};
@@ -726,7 +731,7 @@ extern "C" int32_t hp_native_present(int kind, void* self, uint64_t fn, uint32_t
     else
         hr = reinterpret_cast<HRESULT (*)(void*, UINT, UINT)>(fn)(self, sync, flags);
     hp_wsi_present_end();
-    if (!(flags & DXGI_PRESENT_TEST)) pace_frame_if_capped();
+    if (!(flags & DXGI_PRESENT_TEST)) { usf_perf_frame(); pace_frame_if_capped(); }
     uint64_t pt1 = st ? mono_us() : 0;
     static unsigned long n, bad;
     n++;

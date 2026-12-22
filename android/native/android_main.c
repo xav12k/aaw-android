@@ -101,6 +101,7 @@ static int g_rc = -1;
 static void *game_thread(void *arg)
 {
     (void)arg;
+    { void usf_perf_thread(void); usf_perf_thread(); }     /* android_perf.c: first the game's main thread, then its others */
     if (w64_load(w64_gamedir)) { w64_log("[android] cannot load the game from %s", w64_gamedir); g_rc = 2; return NULL; }
     g_rc = w64_run_entry();
     w64_log("[android] game returned %d", g_rc);

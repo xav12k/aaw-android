@@ -228,6 +228,13 @@ public class WdActivity extends SDLActivity {
         } else {
             ue = null;
         }
+        /* 540p: the game refuses to start on a screen of 960x432 ("The current resolution is too low to run this game"), so
+         * the surface is the one of 720p and only the 3D picture in it is smaller: the same load, and the menus stay sharp. */
+        String resMode = (in != null && in.hasExtra("res_mode")) ? in.getStringExtra("res_mode") : prefs.getString(Launcher.PREF_RES, "720");
+        if ("540".equals(resMode)) {
+            if (ue == null) ue = "r.ScreenPercentage=75";
+            else ue = ue.replace("r.ScreenPercentage=60", "r.ScreenPercentage=45").replace("r.ScreenPercentage=80", "r.ScreenPercentage=60");
+        }
         String args = "-dx11 -nosplash -nomoviestartup" + (ue != null ? " -ini:Engine:[SystemSettings]:" + ue : "");
         nativeSetenv("W64_ARGS", args);
         nativeSetenv("W64_FPS_CAP", String.valueOf(fpsCap));
@@ -264,17 +271,13 @@ public class WdActivity extends SDLActivity {
         }
 
         /* Internal render resolution scaling (preserving exact device aspect ratio) */
-        String resMode = (in != null && in.hasExtra("res_mode")) ? in.getStringExtra("res_mode") : prefs.getString(Launcher.PREF_RES, "720");
         if (!"native".equals(resMode)) {
-            int maxW = "540".equals(resMode) ? 960 : "900".equals(resMode) ? 1600 : "1080".equals(resMode) ? 1920 : 1280;
+            int maxW = "900".equals(resMode) ? 1600 : "1080".equals(resMode) ? 1920 : 1280;
             DisplayMetrics dm = new DisplayMetrics();
             getWindowManager().getDefaultDisplay().getRealMetrics(dm);
             int w = Math.max(dm.widthPixels, dm.heightPixels), h = Math.min(dm.widthPixels, dm.heightPixels);
             if (w > maxW) {
                 int sw = maxW, sh = Math.round((float) h * maxW / w / 4f) * 4;
-                /* A wide phone at 960 across has only 432 lines, and the presets take a part of that: too few for the
-                 * engine. Never fewer than 540 lines. */
-                if (sh < 540 && h > 540) { sh = 540; sw = Math.round((float) w * 540 / h / 4f) * 4; }
                 Log.i("WDRecomp", "render surface " + sw + "x" + sh + " (display " + w + "x" + h + ")");
                 mSurface.setLayoutParams(new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 mSurface.getHolder().setFixedSize(sw, sh);

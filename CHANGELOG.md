@@ -2,7 +2,9 @@
 
 ## v0.2.0 (Action Arcade Wrestling)
 - Updates: the launcher looks for a newer GitHub release at each start and shows a pop-up with what's new, "Update now" and "Later" (`Updater.java`). It checks the size, SHA-256, package name and signing key before Android's installer opens. After an update the first start shows what's new.
-- 540p: real 540 lines instead of 432 on wide phones, and the game starts at the size of the surface instead of the size it had last time (crash with 540p).
+- 540p starts: the game refuses screens smaller than its limit ("The current resolution is too low to run this game"), so 540p now lowers only the 3D picture; menus stay sharp.
+- Speed: the game's threads stay on the fast cores, the system gets clock hints for each frame, and Adreno GPUs are kept out of their slow state (`android_perf.c`, `gpu_boost.c`, from BelmanteGu's USF4 port, used with permission).
+- New installs start with 60 FPS; phones with fewer than 4 fast cores or up to 6 GB of memory start with 540p and the low preset.
 - Releases (`v…`) are signed with one permanent key, so updates install over the old version. `build-N` test builds still use a throw-away key.
 
 ## v0.1.1 (Clean-Room Lazy JIT — `PUSHF`/`POPF` + Runtime Hardening)

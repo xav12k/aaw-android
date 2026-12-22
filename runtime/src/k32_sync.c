@@ -1346,6 +1346,7 @@ static void *thread_main(void *arg)
 {
     thr_t *t = arg;
     pid_t ktid = (pid_t)syscall(SYS_gettid);
+    { void usf_perf_thread(void); usf_perf_thread(); }     /* android_perf.c: the fast cores */
     char tname[16];
     snprintf(tname, sizeof tname, "g_%llx", (unsigned long long)(t->start & 0xFFFFFFFFull));
     prctl(PR_SET_NAME, tname, 0, 0, 0);
