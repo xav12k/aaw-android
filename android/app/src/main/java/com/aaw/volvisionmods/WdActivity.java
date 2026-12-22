@@ -228,7 +228,8 @@ public class WdActivity extends SDLActivity {
         } else {
             ue = null;
         }
-        nativeSetenv("W64_ARGS", "-dx11 -nosplash -nomoviestartup" + (ue != null ? " -ini:Engine:[SystemSettings]:" + ue : ""));
+        String args = "-dx11 -nosplash -nomoviestartup" + (ue != null ? " -ini:Engine:[SystemSettings]:" + ue : "");
+        nativeSetenv("W64_ARGS", args);
         nativeSetenv("W64_FPS_CAP", String.valueOf(fpsCap));
         android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
         /* Most 120 Hz OLED panels reject 30 Hz and fall back to 120 Hz; request 60 Hz (exact 2x divider) for 30 FPS. */
@@ -271,10 +272,15 @@ public class WdActivity extends SDLActivity {
             int w = Math.max(dm.widthPixels, dm.heightPixels), h = Math.min(dm.widthPixels, dm.heightPixels);
             if (w > maxW) {
                 int sw = maxW, sh = Math.round((float) h * maxW / w / 4f) * 4;
+                /* A wide phone at 960 across has only 432 lines, and the presets take a part of that: too few for the
+                 * engine. Never fewer than 540 lines. */
+                if (sh < 540 && h > 540) { sh = 540; sw = Math.round((float) w * 540 / h / 4f) * 4; }
                 Log.i("WDRecomp", "render surface " + sw + "x" + sh + " (display " + w + "x" + h + ")");
                 mSurface.setLayoutParams(new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 mSurface.getHolder().setFixedSize(sw, sh);
                 nativeSetenv("W64_RENDER_SIZE", sw + "x" + sh);
+                /* the game keeps the size it had last time in its settings: larger than a smaller surface */
+                nativeSetenv("W64_ARGS", args.replace("-dx11", "-dx11 -ResX=" + sw + " -ResY=" + sh));
             }
         }
     }

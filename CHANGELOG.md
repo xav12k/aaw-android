@@ -2,6 +2,7 @@
 
 ## v0.2.0 (Action Arcade Wrestling)
 - Updates: the launcher looks for a newer GitHub release at each start and shows a pop-up with what's new, "Update now" and "Later" (`Updater.java`). It checks the size, SHA-256, package name and signing key before Android's installer opens. After an update the first start shows what's new.
+- 540p: real 540 lines instead of 432 on wide phones, and the game starts at the size of the surface instead of the size it had last time (crash with 540p).
 - Releases (`v…`) are signed with one permanent key, so updates install over the old version. `build-N` test builds still use a throw-away key.
 
 ## v0.1.1 (Clean-Room Lazy JIT — `PUSHF`/`POPF` + Runtime Hardening)
