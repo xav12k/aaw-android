@@ -39,5 +39,10 @@ Building the Android APK fetches and links the following open-source third-party
 - **License**: MIT / Public Domain (Unlicense)
 - **Usage**: Runtime utility headers.
 
+## `etcpak` and `bcdec`
+- **Project**: <https://github.com/wolfpld/etcpak> (Bartosz Taudul), <https://github.com/iOrange/bcdec> (Sergii Kudlai)
+- **License**: BSD-3-Clause; MIT / Public Domain (Unlicense)
+- **Usage**: BC textures converted to ETC2 / EAC on GPUs without BC formats (`gfx/dxvk/hp_bcemu.cpp`).
+
 ## Game Trademarks & Copyright
 *Watch_Dogs*, *Watch Dogs*, *Disrupt*, and *Ubisoft* are trademarks or registered trademarks of Ubisoft Entertainment. This is an independent, unofficial open-source compatibility project and is not affiliated with or endorsed by Ubisoft Entertainment. You must own a legal PC copy of *Watch_Dogs* (Win64 DirectX 11) to supply the game files.

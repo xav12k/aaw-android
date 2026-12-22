@@ -48,4 +48,12 @@ if [ ! -f stb/stb_vorbis.c ]; then
   get https://raw.githubusercontent.com/nothings/stb/master/stb_vorbis.c stb/stb_vorbis.c
 fi
 
+# PC textures on GPUs without them (gfx/dxvk/hp_bcemu.cpp): etcpak (BSD-3-Clause), with bcdec (MIT / public domain)
+if [ ! -d etcpak/.git ]; then
+  echo "fetch etcpak"
+  git init -q etcpak
+  git -C etcpak fetch -q --depth 1 https://github.com/wolfpld/etcpak.git a43d6925bee49277945cf3e311e4a022ae0c2073
+  git -C etcpak checkout -q FETCH_HEAD
+fi
+
 echo "third_party ready"

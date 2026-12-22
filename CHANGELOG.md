@@ -4,6 +4,7 @@
 - Updates: the launcher looks for a newer GitHub release at each start and shows a pop-up with what's new, "Update now" and "Later" (`Updater.java`). It checks the size, SHA-256, package name and signing key before Android's installer opens. After an update the first start shows what's new.
 - 540p starts: the game refuses screens smaller than its limit ("The current resolution is too low to run this game"), so 540p now lowers only the 3D picture; menus stay sharp.
 - Speed: the game's threads stay on the fast cores, the system gets clock hints for each frame, and Adreno GPUs are kept out of their slow state (`android_perf.c`, `gpu_boost.c`, from BelmanteGu's USF4 port, used with permission).
+- Mali, PowerVR and Exynos phones: features the GPU lacks no longer end the game, and PC textures (BC1-BC7) are converted to ETC2 / EAC where the GPU has no BC formats (`gfx/dxvk/hp_bcemu.cpp`). Not tested on such a phone yet.
 - New installs start with 60 FPS; phones with fewer than 4 fast cores or up to 6 GB of memory start with 540p and the low preset.
 - Releases (`v…`) are signed with one permanent key, so updates install over the old version. `build-N` test builds still use a throw-away key.
 

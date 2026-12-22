@@ -1805,6 +1805,84 @@ replace("src/dxvk/dxvk_context.cpp",
         "    if (m_flags.test(DxvkContextFlag::GpRenderPassBound)) {\n"
         "      if (m_profFrame) m_profReadback++;\n")
 
+# ---- Every GPU: missing features do not end the game; PC textures on GPUs without them -----------
+# (a) A feature DXVK asks for is used when the GPU has it. Mali, PowerVR and older Exynos lack a few (BC textures,
+# cull distances, logic operations...): Direct3D 11 was then not offered at all.
+t = (args.output / D).read_text()
+t, n = re.subn(r"\n( +)enabled\.((?:core\.features|ext\w+|shaderDrawParameters)\.\w+)( +)= VK_TRUE;", r"\n\1enabled.\2\3= supported.\2;", t)
+if n < 10:
+    raise SystemExit("Patch mismatch: optional features: %d" % n)
+(args.output / D).write_text(t)
+replace(D, "      enabled.core.features.textureCompressionBC                  = supported.core.features.textureCompressionBC;",
+        "      enabled.core.features.textureCompressionBC                  = supported.core.features.textureCompressionBC;\n"
+        "      enabled.core.features.textureCompressionETC2                = supported.core.features.textureCompressionETC2;")
+# (b) BC textures become ETC2 / EAC ones (hp_bcemu.cpp): the format table, and each place where the game's data arrives.
+FM = "src/dxvk/dxvk_format.cpp"
+replace(FM, "std::array<DxvkFormatInfo, 152> g_formatInfos", "std::array<DxvkFormatInfo, 162> g_formatInfos")
+etc = "".join("    // ETC2 / EAC\n    { %d, VK_IMAGE_ASPECT_COLOR_BIT, %s, VkExtent3D { 4, 4, 1 } },\n" % (
+    size, "DxvkFormatFlags(DxvkFormatFlag::BlockCompressed, DxvkFormatFlag::ColorSpaceSrgb)" if srgb else "DxvkFormatFlag::BlockCompressed")
+    for size, srgb in ((8, 0), (8, 1), (8, 0), (8, 1), (16, 0), (16, 1), (8, 0), (8, 0), (16, 0), (16, 0)))
+replace(FM, "    // VK_FORMAT_G8B8G8R8_422_UNORM_KHR\n", etc + "    // VK_FORMAT_G8B8G8R8_422_UNORM_KHR\n")
+replace(FM, "VK_FORMAT_BC7_SRGB_BLOCK            },", "VK_FORMAT_EAC_R11G11_SNORM_BLOCK    },")
+FT = "src/dxgi/dxgi_format.cpp"
+replace(FT, '#include "dxgi_format.h"\n', '#include "dxgi_format.h"\n#include "hp_bcemu.h"\n')
+replace(FT, "    if (!adapter->features().ext4444Formats.formatA4R4G4B4) {",
+        "    bcemu::init(adapter->features().core.features.textureCompressionBC);\n"
+        "    if (bcemu::on()) {\n"
+        "      Logger::warn(\"hp: no BC textures on this GPU: ETC2 / EAC instead\");\n"
+        "      for (auto& m : m_dxgiFormats) { m.FormatColor = bcemu::map(m.FormatColor); m.FormatRaw = bcemu::map(m.FormatRaw); }\n"
+        "      for (auto& f : m_dxgiFamilies) for (UINT i = 0; i < f.FormatCount; i++) f.Formats[i] = bcemu::map(f.Formats[i]);\n"
+        "    }\n\n"
+        "    if (!adapter->features().ext4444Formats.formatA4R4G4B4) {")
+IN = "src/d3d11/d3d11_initializer.cpp"
+replace(IN, '#include "d3d11_device.h"\n', '#include "d3d11_device.h"\n#include "hp_bcemu.h"\n#include <vector>\n')
+replace(IN, "              m_context->uploadImage(\n                image, subresourceLayers,\n                pInitialData[id].pSysMem,\n"
+        "                pInitialData[id].SysMemPitch,\n                pInitialData[id].SysMemSlicePitch);",
+        "              const void* hpData = pInitialData[id].pSysMem;\n"
+        "              UINT hpRow = pInitialData[id].SysMemPitch, hpSlice = pInitialData[id].SysMemSlicePitch;\n"
+        "              std::vector<uint8_t> hpBlocks;\n"
+        "              if (bcemu::on() && bcemu::isBc(packedFormat)) {\n"
+        "                VkExtent3D one = { mipLevelExtent.width, mipLevelExtent.height, 1 };\n"
+        "                hpBlocks.resize(bcemu::size(packedFormat, mipLevelExtent));\n"
+        "                bcemu::convert(packedFormat, hpBlocks.data(), hpData, hpRow, hpSlice, mipLevelExtent);\n"
+        "                hpData = hpBlocks.data();\n"
+        "                hpSlice = UINT(bcemu::size(packedFormat, one));\n"
+        "                hpRow = hpSlice / ((mipLevelExtent.height + 3) / 4);\n"
+        "              }\n"
+        "              m_context->uploadImage(\n                image, subresourceLayers,\n                hpData, hpRow, hpSlice);")
+CT = "src/d3d11/d3d11_context.cpp"
+replace(CT, '#include "d3d11_context.h"\n', '#include "d3d11_context.h"\n#include "hp_bcemu.h"\n')
+replace(CT, "      util::packImageData(stagingSlice.mapPtr(0),\n        pSrcData, SrcRowPitch, SrcDepthPitch, 0, 0,",
+        "      if (bcemu::on() && bcemu::isBc(packedFormat))\n"
+        "        bcemu::convert(packedFormat, stagingSlice.mapPtr(0), pSrcData, SrcRowPitch, SrcDepthPitch, extent);\n"
+        "      else\n"
+        "      util::packImageData(stagingSlice.mapPtr(0),\n        pSrcData, SrcRowPitch, SrcDepthPitch, 0, 0,")
+replace(CT, "            VkImageSubresourceLayers dstLayer = { dstAspectMask,\n              pDstLayers->mipLevel, pDstLayers->baseArrayLayer + i, 1 };\n",
+        "            VkImageSubresourceLayers dstLayer = { dstAspectMask,\n              pDstLayers->mipLevel, pDstLayers->baseArrayLayer + i, 1 };\n\n"
+        "            // a staging texture keeps the game's own blocks: converted on the way into the image\n"
+        "            VkFormat hpBc = pSrcTexture->GetPackedFormat();\n"
+        "            if (bcemu::on() && bcemu::isBc(hpBc) && bcemu::isBc(pDstTexture->GetPackedFormat())) {\n"
+        "              auto layout = pSrcTexture->GetSubresourceLayout(srcAspectMask, srcSubresource);\n"
+        "              auto slice = AllocStagingBuffer(bcemu::size(hpBc, dstExtent));\n"
+        "              bcemu::convert(hpBc, slice.mapPtr(0),\n"
+        "                pSrcTexture->GetMappedBuffer(srcSubresource)->mapPtr(pSrcTexture->ComputeMappedOffset(srcSubresource, j, SrcOffset)),\n"
+        "                layout.RowPitch, layout.DepthPitch, dstExtent);\n"
+        "              VkImageSubresource sub = { dstLayer.aspectMask, dstLayer.mipLevel, dstLayer.baseArrayLayer };\n"
+        "              UpdateImage(pDstTexture, &sub, DstOffset, dstExtent, std::move(slice));\n"
+        "              continue;\n"
+        "            }\n")
+replace(CI, '#include "d3d11_context_imm.h"\n', '#include "d3d11_context_imm.h"\n#include "hp_bcemu.h"\n')
+replace(CI, "      UpdateImage(pResource, &subresource, VkOffset3D { 0, 0, 0 },\n        pResource->MipLevelExtent(subresource.mipLevel),",
+        "      if (bcemu::on() && bcemu::isBc(pResource->GetPackedFormat())) {\n"
+        "        VkExtent3D e = pResource->MipLevelExtent(subresource.mipLevel);\n"
+        "        auto layout = pResource->GetSubresourceLayout(aspectMask, Subresource);\n"
+        "        auto slice = AllocStagingBuffer(bcemu::size(pResource->GetPackedFormat(), e));\n"
+        "        bcemu::convert(pResource->GetPackedFormat(), slice.mapPtr(0), pResource->GetMappedBuffer(Subresource)->mapPtr(0), layout.RowPitch, layout.DepthPitch, e);\n"
+        "        UpdateImage(pResource, &subresource, VkOffset3D { 0, 0, 0 }, e, std::move(slice));\n"
+        "        return;\n"
+        "      }\n"
+        "      UpdateImage(pResource, &subresource, VkOffset3D { 0, 0, 0 },\n        pResource->MipLevelExtent(subresource.mipLevel),")
+
 (args.output / "version.h").write_text('#define DXVK_VERSION "native-1.9.2b-re2-android"\n')
 (args.output / "PINNED_REVISION").write_text(PIN + "\n")
 (args.output / "PREPARE_SHA256").write_text(hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest() + "\n")
