@@ -59,7 +59,7 @@ jobs:
         run: |
           TAG="build-${{ github.run_number }}"
           APK=$(ls out/AawAndroid-Lazy-*.apk | head -n 1)
-          NOTES="Lazy JIT edition (no game files included). Install on ARM64 Android and import your own legally owned PC copy of Action Arcade Wrestling."
+          NOTES="Test build, signed with a throw-away key: it cannot be updated later. Players: take the newest version (v...) instead. Lazy JIT edition (no game files included). Install on ARM64 Android and import your own legally owned PC copy of Action Arcade Wrestling."
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists — refusing to clobber canonically signed release APK with ephemeral CI key."
             exit 0

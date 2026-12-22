@@ -53,6 +53,7 @@ public class Launcher extends Activity {
 
     private TextView status, helpView;
     private WebView web;
+    private Updater updater;
     private ProgressBar bar;
     private Button play, importBtn, packBtn, cancelBtn;
     private Button presetBtn, resBtn, fpsBtn, touchBtn, drvBtn, importDrvBtn, removeDrvBtn, clearJitBtn, copyLogBtn, exportLogBtn;
@@ -656,6 +657,10 @@ public class Launcher extends Activity {
         @JavascriptInterface public void clearCache() { ui.post(() -> { if (clearJitBtn != null) clearJitBtn.performClick(); pushState(); }); }
         @JavascriptInterface public void cancelImport() { ui.post(() -> { if (importer != null) importer.cancel(); }); }
         @JavascriptInterface public void quit() { ui.post(Launcher.this::finish); }
+        @JavascriptInterface public void ready() { ui.post(() -> updater.start()); }
+        @JavascriptInterface public void checkUpdate() { updater.check(true); }
+        @JavascriptInterface public void updateNow() { ui.post(() -> updater.install()); }
+        @JavascriptInterface public void updateLater() { updater.later(); }
         @JavascriptInterface public void openUrl(String url) {
             ui.post(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) { } });
         }
@@ -679,6 +684,10 @@ public class Launcher extends Activity {
     @android.annotation.SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     private void setupWeb() {
         hideBars();
+        updater = new Updater(this, new Updater.Page() {
+            @Override public void update(String json) { js("onUpdate(" + json + ")"); }
+            @Override public void progress(int percent, String text) { js("onUpdateProgress(" + percent + "," + JSONObject.quote(text) + ")"); }
+        });
         web = new WebView(this);
         web.setBackgroundColor(Color.BLACK);
         WebSettings ws = web.getSettings();
@@ -737,6 +746,11 @@ public class Launcher extends Activity {
     @Override public void onBackPressed() {
         if (web == null) { super.onBackPressed(); return; }
         web.evaluateJavascript("onBack()", v -> { if ("true".equals(v)) finish(); });
+    }
+
+    @Override protected void onDestroy() {
+        if (updater != null) updater.close();
+        super.onDestroy();
     }
 
     @Override protected void onResume() {

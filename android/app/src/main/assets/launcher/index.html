@@ -43,6 +43,22 @@ html,body{width:100%;height:100%;background:#000;overflow:hidden;font-family:Fir
 .row em{font-style:normal;font-weight:700;color:#ffd500;letter-spacing:1px}.row.sel em{color:#0b1560}
 #hint{font:500 11px Fira;letter-spacing:2px;color:#9fb0ff;margin-top:6px;text-align:center}
 #fx{inset:0;pointer-events:none}
+/* the update pop-up: a fight ticket with a torn stub */
+#upd{inset:0;display:none;align-items:center;justify-content:center;z-index:9;background:radial-gradient(circle at 50% 50%,#0a1a7acc,#000e 75%)}
+#tk{width:860px;height:392px;display:flex;transform:rotate(-1.2deg);filter:drop-shadow(0 18px 40px #000);animation:slam .42s cubic-bezier(.2,1.5,.4,1) both}
+@keyframes slam{from{transform:rotate(7deg) scale(1.7);opacity:0}to{transform:rotate(-1.2deg);opacity:1}}
+#stub{width:250px;background:repeating-linear-gradient(115deg,#ffd500 0 26px,#ffc400 26px 52px);color:#0b1560;padding:26px 20px;display:flex;flex-direction:column;justify-content:space-between;border-radius:14px 0 0 14px;-webkit-mask:radial-gradient(circle at 100% 0,#0000 11px,#000 12px) 0 0/100% 28px}
+#stub small{font:700 12px Fira;letter-spacing:3px}#stub b{font:400 60px/1 Anton;letter-spacing:1px}#stub i{font:400 25px/1.1 Anton;font-style:normal;letter-spacing:2px}
+#card{flex:1;background:linear-gradient(#f7f4e8,#e7e0c6);color:#12163a;border-radius:0 14px 14px 0;padding:22px 28px 20px 34px;display:flex;flex-direction:column;min-width:0}
+#card h3{font:400 30px Anton;letter-spacing:4px;color:#c4161c;margin-bottom:8px}
+#news{flex:1;overflow-y:auto;font:500 15px/1.5 Fira;padding-right:8px}
+#news p{padding:4px 0 4px 26px;position:relative;border-bottom:1px dashed #12163a33}#news p::before{content:"★";position:absolute;left:2px;color:#c4161c}
+#news h4{font:400 17px Anton;letter-spacing:2px;margin:8px 0 2px;color:#1736c7}
+#updbar{height:22px;margin:10px 0 0;border:2px solid #12163a;border-radius:4px;position:relative;overflow:hidden;visibility:hidden}
+#updbar div{height:100%;width:0;background:repeating-linear-gradient(115deg,#c4161c 0 12px,#e0353b 12px 24px)}#updbar span{position:absolute;inset:0;text-align:center;font:700 12px/18px Fira;letter-spacing:1px;color:#12163a}
+#updbtn{display:flex;gap:12px;margin-top:10px}
+#updbtn div{flex:1;height:50px;line-height:46px;text-align:center;font:400 20px/46px Anton;letter-spacing:3px;border:3px solid #12163a;border-radius:6px}
+#updbtn div.sel{background:#c4161c;border-color:#c4161c;color:#fff}
 </style></head><body>
 <div id="stage">
 <div id="bg" class="a"></div><div id="vig" class="a"></div><div id="top" class="a"></div>
@@ -54,10 +70,12 @@ html,body{width:100%;height:100%;background:#000;overflow:hidden;font-family:Fir
 <div id="tabs" class="a"></div>
 <div id="ft" class="a"><span>MADE BY SHADOW XAVIER</span><span id="stat">DATA — · — · —</span><span>Ⓐ SELECT · ◀ ▶ MOVE · Ⓑ BACK</span></div>
 <div id="panelwrap" class="a"><div id="panel"><h2 id="ph"></h2><div id="rows"></div><div id="hint">TAP A ROW · Ⓑ CLOSE</div></div></div>
+<div id="upd" class="a"><div id="tk"><div id="stub"><small id="us">NEW VERSION</small><div><b id="uv"></b></div><i id="uz"></i></div>
+<div id="card"><h3>WHAT'S NEW</h3><div id="news"></div><div id="updbar"><div></div><span></span></div><div id="updbtn"></div></div></div></div>
 </div>
 <script>
 var S={meter:"Off",found:false,res:"",preset:"",fps:"",touch:"",driver:"",ver:"",cache:"",path:""};
-var MENU=[["PLAY","Start the game"],["ADD GAME FILES","Choose folder"],["GRAPHICS","Resolution · FPS"],["CONTROLS","Touch · Gamepad"],["LOGS","Share log"],["UPDATES","volvisionmods.com"]];
+var MENU=[["PLAY","Start the game"],["ADD GAME FILES","Choose folder"],["GRAPHICS","Resolution · FPS"],["CONTROLS","Touch · Gamepad"],["LOGS","Share log"],["UPDATES","Check · What's new"]];
 var sel=0,panel=null,prow=0,busy=false;
 var tabs=document.getElementById('tabs');
 MENU.forEach(function(m,i){var d=document.createElement('div');d.className='tab';d.innerHTML='<span class="n">0'+(i+1)+'</span><b>'+m[0]+'</b><i>'+m[1]+'</i>';
@@ -75,7 +93,8 @@ var PANELS={
  files:{t:"ADD GAME FILES",rows:function(){return[["Choose game folder","",function(){Android.chooseFolder();closeP()}],["Import game pack (.zip)","",function(){Android.importPack();closeP()}],["Game data",S.found?"FOUND ✓":"NOT FOUND",null]]}},
  gfx:{t:"GRAPHICS",rows:function(){return[["Resolution",S.res,function(){cyc('res')}],["Quality preset",S.preset,function(){cyc('preset')}],["Frame rate",S.fps,function(){cyc('fps')}],["FPS meter",S.meter,function(){cyc('meter')}],["Vulkan driver",S.driver,function(){cyc('driver')}],["Import custom driver","",function(){Android.importDriver();closeP()}]]}},
  ctl:{t:"CONTROLS",rows:function(){return[["Touch controls",S.touch,function(){cyc('touch')}]]}},
- logs:{t:"LOGS",rows:function(){return[["Copy log","",function(){Android.copyLog();closeP()}],["Export log to file","",function(){Android.exportLog();closeP()}],["Clear shader cache",S.cache,function(){Android.clearCache()}]]}}
+ logs:{t:"LOGS",rows:function(){return[["Copy log","",function(){Android.copyLog();closeP()}],["Export log to file","",function(){Android.exportLog();closeP()}],["Clear shader cache",S.cache,function(){Android.clearCache()}]]}},
+ upd:{t:"UPDATES",rows:function(){return[["Check for updates","V"+S.ver,function(){onStatus("Looking for updates…");Android.checkUpdate();closeP()}],["Website","VOLVISIONMODS.COM",function(){Android.openUrl("https://volvisionmods.com")}]]}}
 };
 function cyc(k){try{setState(JSON.parse(Android.cycle(k)))}catch(e){}}
 function openP(k){panel=PANELS[k];prow=0;$('panelwrap').style.display='flex';drawPanel()}
@@ -86,15 +105,31 @@ function drawPanel(){$('ph').textContent=panel.t;var r=panel.rows(),h='';
  for(var i=0;i<rs.length;i++)(function(i){rs[i].addEventListener('click',function(){prow=i;var f=panel.rows()[i][2];if(f)f();if(panel)drawPanel()})})(i)}
 function act(i){
  if(i==0){if(S.found&&!busy)Android.play();else onStatus(S.found?"Please wait…":"No game data yet - open ADD GAME FILES")}
- else if(i==1)openP('files');else if(i==2)openP('gfx');else if(i==3)openP('ctl');else if(i==4)openP('logs');else if(i==5)Android.openUrl("https://volvisionmods.com")}
+ else if(i==1)openP('files');else if(i==2)openP('gfx');else if(i==3)openP('ctl');else if(i==4)openP('logs');else if(i==5)openP('upd')}
+/* the update pop-up. U: null, or {mode, version, notes, size, sel, busy} */
+var U=null;
+function md(t){var h='';String(t).split(/\r?\n/).forEach(function(l){l=l.trim();if(!l)return;
+ var s=l.replace(/^#+\s*|^[-*•]\s+/,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/`/g,'');
+ h+=/^#/.test(l)?'<h4>'+s+'</h4>':'<p>'+s+'</p>'});return h}
+function onUpdate(o){U=o;o.sel=0;o.busy=false;var a=o.mode=='available';
+ $('us').textContent=a?'NEW VERSION':'NOW ON YOUR PHONE';$('uv').textContent=o.version;$('uz').textContent=a?(o.size/1048576).toFixed(0)+' MB':'ENJOY!';
+ $('news').innerHTML=md(o.notes);$('news').scrollTop=0;$('updbar').style.visibility='hidden';onStatus('');$('upd').style.display='flex';drawU()}
+function ubtns(){return U.busy?[]:U.mode=='available'?[['UPDATE NOW',function(){U.busy=true;drawU();Android.updateNow()}],['LATER',function(){Android.updateLater();closeU()}]]:[['OK',closeU]]}
+function drawU(){var b=$('updbtn');b.innerHTML='';ubtns().forEach(function(x,i){var d=document.createElement('div');d.textContent=x[0];if(i==U.sel)d.className='sel';d.addEventListener('click',x[1]);b.appendChild(d)})}
+function closeU(){U=null;$('upd').style.display='none'}
+function onUpdateProgress(p,t){if(!U){onStatus(t);return}
+ $('updbar').style.visibility='visible';$('updbar').children[1].textContent=t;if(p>=0)$('updbar').firstChild.style.width=p+'%';
+ if(p<0){$('updbar').firstChild.style.width=0;U.busy=false;drawU()}}
 function nav(k){
+ if(U){if(U.busy)return;var ub=ubtns();if(k=='left'||k=='right')U.sel=(U.sel+1)%ub.length;else if(k=='up'||k=='down')$('news').scrollTop+=k=='up'?-60:60;
+  else if(k=='enter'){ub[U.sel][1]();return}else if(k=='back'){ub[ub.length-1][1]();return}drawU();return}
  if(panel){var n=panel.rows().length;
   if(k=='up')prow=(prow+n-1)%n;else if(k=='down')prow=(prow+1)%n;else if(k=='back'){closeP();return}
   else if(k=='enter'||k=='right'||k=='left'){var f=panel.rows()[prow][2];if(f)f()}
   if(panel)drawPanel();return}
  if(k=='left')sel=(sel+5)%6;else if(k=='right')sel=(sel+1)%6;else if(k=='enter')act(sel);else if(k=='back'){Android.quit();return}
  render()}
-function onBack(){if(panel){closeP();return false}return true}
+function onBack(){if(U){if(!U.busy){var ub=ubtns();ub[ub.length-1][1]()}return false}if(panel){closeP();return false}return true}
 document.addEventListener('keydown',function(e){var m={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',Enter:'enter',Escape:'back'}[e.key];if(m){nav(m);e.preventDefault()}});
 (function(){var st=$('stage');window.refit=function(){var s=Math.min(innerWidth/1088,innerHeight/540);
  st.style.left=((innerWidth-1088*s)/2)+'px';st.style.top=((innerHeight-540*s)/2)+'px';st.style.transform='scale('+s+')'}})();
@@ -103,5 +138,5 @@ addEventListener('resize',refit);refit();
 (function(){var c=$('fx'),x=c.getContext('2d'),P=[];for(var i=0;i<26;i++)P.push({x:Math.random()*1088,y:Math.random()*540,v:.25+Math.random()*.6,r:1+Math.random()*2,a:Math.random()});
  function f(){x.clearRect(0,0,1088,540);P.forEach(function(p){p.y-=p.v;p.a+=.02;if(p.y<-5){p.y=545;p.x=Math.random()*1088}
  x.globalAlpha=.25+.25*Math.sin(p.a);x.fillStyle='#ffd500';x.beginPath();x.arc(p.x,p.y,p.r,0,6.3);x.fill()});requestAnimationFrame(f)}f()})();
-try{setState(JSON.parse(Android.getState()))}catch(e){render()}
+try{setState(JSON.parse(Android.getState()));Android.ready()}catch(e){render()}
 </script></body></html>

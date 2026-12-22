@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.2.0 (Action Arcade Wrestling)
+- Updates: the launcher looks for a newer GitHub release at each start and shows a pop-up with what's new, "Update now" and "Later" (`Updater.java`). It checks the size, SHA-256, package name and signing key before Android's installer opens. After an update the first start shows what's new.
+- Releases (`v…`) are signed with one permanent key, so updates install over the old version. `build-N` test builds still use a throw-away key.
+
 ## v0.1.1 (Clean-Room Lazy JIT — `PUSHF`/`POPF` + Runtime Hardening)
 - **JIT `PUSHF` (`0x66 0x9C`, `mnemonic_id=642`) & `POPF` (`0x66 0x9D`) support (`jit/src/lower.rs`, #1):** Implemented 16-bit operand-size flag stack push/pop including Trap Flag (`TF=0x100`) single-step handling matching `POPFQ`, fixing the immediate `se64_jit_unsupported_stop (mnemonic_id=642)` startup crash inside `Disrupt_b64.dll` `DllMain` on alternate retail PC builds.
 - **UCRT `_aligned_realloc(p, 0, align)` stack fix (`runtime/src/ue5_compat.c`):** Fixed a double `RET` stack-pop bug when `_aligned_realloc` is invoked with `size == 0`.
