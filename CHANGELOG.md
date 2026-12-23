@@ -1,5 +1,8 @@
 # Changelog
 
+## v0.2.1 (Action Arcade Wrestling)
+- Mali phones: shaders no longer ask for clip / cull distances and wireframe where the GPU has none. A Mali-G720 driver crashed at the first picture of our Fire Pro app, which uses the same graphics layer.
+
 ## v0.2.0 (Action Arcade Wrestling)
 - Updates: the launcher looks for a newer GitHub release at each start and shows a pop-up with what's new, "Update now" and "Later" (`Updater.java`). It checks the size, SHA-256, package name and signing key before Android's installer opens. After an update the first start shows what's new.
 - 540p starts: the game refuses screens smaller than its limit ("The current resolution is too low to run this game"), so 540p now lowers only the 3D picture; menus stay sharp.

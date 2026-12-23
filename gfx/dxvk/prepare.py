@@ -1883,6 +1883,23 @@ replace(CI, "      UpdateImage(pResource, &subresource, VkOffset3D { 0, 0, 0 },\
         "      }\n"
         "      UpdateImage(pResource, &subresource, VkOffset3D { 0, 0, 0 },\n        pResource->MipLevelExtent(subresource.mipLevel),")
 
+# ---- GPUs without clip / cull distances or wireframe (Mali) -----------------------------------
+# DXVK declares both capabilities in every vertex / hull / domain / geometry shader, used or not. A driver without the
+# feature may crash on such a shader (seen: Mali-G720, driver 49.1, the first pipeline). Declared only where the GPU has
+# them; without them the arrays are left out and wireframe is drawn filled.
+DC = "src/dxbc/dxbc_compiler.cpp"
+DV = "src/dxvk/dxvk_device.cpp"
+replace(DC, "namespace dxvk {\n", "namespace dxvk {\n\n  extern bool g_hpClipDistance, g_hpCullDistance;    // dxvk_device.cpp\n")
+replace(DC, "    m_module.enableCapability(spv::CapabilityClipDistance);\n", "    if (g_hpClipDistance) m_module.enableCapability(spv::CapabilityClipDistance);\n", 0)
+replace(DC, "    m_module.enableCapability(spv::CapabilityCullDistance);\n", "    if (g_hpCullDistance) m_module.enableCapability(spv::CapabilityCullDistance);\n", 0)
+replace(DC, "    if (length == 0)\n      return 0;\n    \n    uint32_t t_f32",
+        "    if (length == 0 || !(builtIn == spv::BuiltInClipDistance ? g_hpClipDistance : g_hpCullDistance))\n      return 0;\n    \n    uint32_t t_f32")
+replace(DV, "namespace dxvk {\n", "namespace dxvk {\n\n  bool g_hpClipDistance = true, g_hpCullDistance = true;\n")
+replace(DV, "    m_submissionQueue   (this) {\n",
+        "    m_submissionQueue   (this) {\n    g_hpClipDistance = m_features.core.features.shaderClipDistance;\n    g_hpCullDistance = m_features.core.features.shaderCullDistance;\n")
+replace(GC, "    rsInfo.polygonMode            = state.rs.polygonMode();\n",
+        "    rsInfo.polygonMode            = state.rs.polygonMode();\n    if (!m_pipeMgr->m_device->features().core.features.fillModeNonSolid)\n      rsInfo.polygonMode          = VK_POLYGON_MODE_FILL;\n")
+
 (args.output / "version.h").write_text('#define DXVK_VERSION "native-1.9.2b-re2-android"\n')
 (args.output / "PINNED_REVISION").write_text(PIN + "\n")
 (args.output / "PREPARE_SHA256").write_text(hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest() + "\n")
